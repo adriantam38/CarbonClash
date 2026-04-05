@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carbon Clash – Host</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#0f1e14;--panel:#1c3423;--panel2:#162b1c;--border:#376646;
+  --accent:#50c864;--acc2:#32a04b;--text:#dcf0e1;--dim:#6e9678;
+  --gold:#dcb43c;--red:#c83c3c;--white:#ffffff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+
+/* ─── Music bar (always visible at top) ─── */
+#music-bar{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  background:rgba(12,24,16,.92);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:14px;padding:7px 18px;height:46px;
+}
+#music-bar .now-playing{color:var(--dim);font-size:.72rem;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+#music-bar .vol-wrap{display:flex;align-items:center;gap:8px;flex:1;max-width:220px}
+#music-bar .vol-label{color:var(--dim);font-size:.7rem;white-space:nowrap}
+#vol-slider{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:5px;background:var(--border);outline:none;cursor:pointer}
+#vol-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer}
+#vol-slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;border:none}
+#btn-mute{background:none;border:1px solid var(--border);border-radius:7px;padding:3px 8px;color:var(--dim);font-size:.72rem;cursor:pointer;white-space:nowrap;transition:color .15s,border-color .15s}
+#btn-mute:hover,#btn-mute.muted{color:var(--accent);border-color:var(--accent)}
+.music-dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex-shrink:0;transition:background .3s}
+.music-dot.playing{background:var(--accent);animation:blink 1.2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ─── Page offset for music bar ─── */
+.page{padding-top:54px}
+
+/* ─── Shared ─── */
+.btn{background:var(--acc2);color:#fff;border:none;border-radius:12px;padding:12px 32px;font-size:1rem;font-weight:700;cursor:pointer;transition:background .15s,transform .1s}
+.btn:hover{background:var(--accent);transform:translateY(-2px)}
+.btn:disabled{background:#2a4030;color:var(--dim);cursor:not-allowed;transform:none}
+.btn-sm{padding:7px 16px;font-size:.82rem}
+.btn-danger{background:#7a2020}.btn-danger:hover{background:var(--red)}
+.sec{color:var(--dim);font-size:.72rem;letter-spacing:2px;text-transform:uppercase}
+.title{font-size:clamp(2rem,4.5vw,3.6rem);font-weight:900;color:var(--accent);text-shadow:0 0 40px #50c86450}
+.hint{color:var(--dim);font-size:.82rem}
+
+/* ─── Lobby ─── */
+#screen-lobby{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 54px);gap:18px;padding:24px}
+.lobby-row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+.code-badge{background:var(--panel);border:3px solid var(--accent);border-radius:18px;padding:18px 40px;text-align:center}
+.code-label{color:var(--dim);font-size:.72rem;letter-spacing:2px;text-transform:uppercase;margin-bottom:5px}
+.code-value{font-size:clamp(2.6rem,6.5vw,4.2rem);font-weight:900;color:#fff;letter-spacing:10px}
+.join-url{color:var(--dim);font-size:.75rem;margin-top:5px}
+#qr-wrap{background:#fff;border-radius:12px;padding:8px;display:flex;align-items:center;justify-content:center}
+#player-list{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;max-width:600px}
+.pchip{background:var(--panel);border:1px solid var(--border);border-radius:40px;padding:6px 16px;font-size:.9rem;display:flex;align-items:center;gap:7px}
+.pdot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+
+/* ─── Picking ─── */
+#screen-picking{display:none;flex-direction:column;min-height:calc(100vh - 54px);padding:14px 22px;gap:11px}
+.ph-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.round-badge{background:var(--panel);border-radius:8px;padding:4px 12px;font-size:.82rem;color:var(--dim)}
+#tbar-wrap{height:6px;background:var(--panel);border-radius:8px;overflow:hidden}
+#tbar{height:100%;background:var(--accent);border-radius:8px;transition:width .5s linear}
+#timer-txt{color:var(--dim);font-size:.82rem;text-align:right}
+.topic-box{background:var(--acc2);border-radius:13px;padding:14px 26px;text-align:center}
+.topic-name{font-size:clamp(1.3rem,3vw,2rem);font-weight:900;color:#fff}
+.topic-prompt{font-size:.85rem;color:rgba(255,255,255,.72);margin-top:3px}
+.prog-row{display:flex;gap:7px;align-items:center}
+.pip{width:14px;height:14px;border-radius:50%;background:var(--border);transition:background .4s}
+.pip.done{background:var(--accent)}
+/* Host card panel */
+.hcards{display:flex;gap:11px;justify-content:center;flex-wrap:wrap}
+.hcard{border-radius:13px;padding:0;overflow:hidden;min-width:140px;max-width:175px;flex:1}
+.hcard img{width:100%;height:85px;object-fit:cover;display:block}
+.hcard-ph{width:100%;height:60px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.25);font-size:.7rem}
+.hcard-body{padding:9px 11px}
+.hcard-cat{font-size:.62rem;font-weight:700;letter-spacing:1px;color:rgba(255,255,255,.45);text-transform:uppercase;margin-bottom:3px}
+.hcard-desc{font-size:.82rem;font-weight:700;color:#fff;line-height:1.3;margin-bottom:5px}
+.hcard-co2{font-size:.7rem;color:rgba(255,255,255,.4)}
+/* Player pick status grid */
+.pick-grid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.pslot{background:var(--panel);border:2px solid var(--border);border-radius:10px;padding:9px 14px;min-width:120px;text-align:center}
+.pslot .pn{font-weight:700;font-size:.88rem;margin-bottom:3px}
+.pslot .ps{font-size:.72rem;color:var(--dim)}
+.pslot.done{border-color:var(--accent)}.pslot.done .ps{color:var(--accent)}
+
+/* ─── Reveal ─── */
+#screen-reveal{display:none;flex-direction:column;min-height:calc(100vh - 54px);padding:18px 26px;gap:14px}
+.reveal-grid{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;flex:1}
+.rcard{border-radius:15px;overflow:hidden;min-width:160px;max-width:200px;flex:1;position:relative;transition:transform .3s}
+.rcard.winner{transform:scale(1.06);box-shadow:0 0 26px #50c86465}
+.rcard img{width:100%;height:100px;object-fit:cover;display:block}
+.rcard-ph{width:100%;height:70px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.22);font-size:.7rem}
+.rcard-body{padding:11px 13px;text-align:center}
+.rcard .rp{font-size:.75rem;color:rgba(255,255,255,.55);margin-bottom:4px;font-weight:600}
+.rcard .rd{font-size:.85rem;font-weight:700;color:#fff;line-height:1.3;margin-bottom:7px}
+.rcard .rc{font-size:1.25rem;font-weight:900;color:#fff}
+.rcard .rl{font-size:.62rem;color:rgba(255,255,255,.4);margin-top:2px}
+.rcard.nopick{opacity:.42}
+.crown{position:absolute;top:-12px;left:50%;transform:translateX(-50%);font-size:1.35rem}
+
+/* ─── Result ─── */
+#screen-result{display:none;flex-direction:column;align-items:center;min-height:calc(100vh - 54px);padding:18px 26px;gap:14px}
+.res-msg{font-size:clamp(1rem,2.2vw,1.5rem);font-weight:700;color:var(--gold);text-align:center;max-width:640px;line-height:1.5}
+.sb{width:100%;max-width:560px;display:flex;flex-direction:column;gap:7px}
+.sb-row{display:flex;align-items:center;gap:11px;background:var(--panel);border-radius:10px;padding:9px 15px}
+.sb-rank{color:var(--dim);font-size:.78rem;min-width:26px}
+.sb-name{flex:1;font-weight:700}
+.sb-bar-w{width:170px;height:8px;background:#1a2e1f;border-radius:8px;overflow:hidden}
+.sb-bar{height:100%;background:var(--acc2);border-radius:8px;transition:width .6s}
+.sb-pts{font-size:.78rem;color:var(--dim);min-width:52px;text-align:right}
+
+/* ─── Final ─── */
+#screen-final{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 54px);gap:14px;padding:28px}
+.champ{font-size:clamp(2rem,5.5vw,4.2rem);font-weight:900;color:var(--accent);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+
+#confetti{position:fixed;top:0;left:0;pointer-events:none;z-index:999}
+</style>
+</head>
+<body>
+
+<!-- ════════ MUSIC BAR ════════ -->
+<div id="music-bar">
+  <div class="music-dot" id="music-dot"></div>
+  <div class="now-playing" id="now-playing">No music file loaded</div>
+  <div class="vol-wrap">
+    <span class="vol-label">Vol</span>
+    <input type="range" id="vol-slider" min="0" max="100" value="60">
+  </div>
+  <button id="btn-mute">🔇 Mute</button>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<!-- ════════ LOBBY ════════ -->
+<div id="screen-lobby" class="page">
+  <div class="title">🌿 Carbon Clash</div>
+  <div style="color:var(--dim);font-size:.95rem">The Carbon Footprint Card Game</div>
+  <div class="lobby-row">
+    <div class="code-badge">
+      <div class="code-label">Room Code</div>
+      <div class="code-value" id="room-code">----</div>
+      <div class="join-url">Players go to: <strong id="join-url-txt"></strong></div>
+    </div>
+    <div id="qr-wrap"></div>
+  </div>
+  <div class="sec">Players in lobby</div>
+  <div id="player-list"><span style="color:var(--dim);font-size:.82rem">Waiting for players…</span></div>
+  <button class="btn" id="btn-start" disabled>Start Game</button>
+  <div class="hint" id="start-hint">Need at least 1 player to start</div>
+</div>
+
+<!-- ════════ PICKING ════════ -->
+<div id="screen-picking" class="page">
+  <div class="ph-row">
+    <div class="round-badge" id="round-badge">Round 1/13</div>
+    <div id="timer-txt" style="margin-left:auto">60s</div>
+    <button class="btn btn-sm btn-danger" id="btn-reveal">Force Reveal</button>
+  </div>
+  <div class="topic-box">
+    <div class="topic-name"   id="pick-topic-name">—</div>
+    <div class="topic-prompt" id="pick-prompt">—</div>
+  </div>
+  <div id="tbar-wrap"><div id="tbar" style="width:100%"></div></div>
+  <div class="prog-row">
+    <span style="color:var(--dim);font-size:.82rem">Picks in:</span>
+    <div id="pips"></div>
+    <span style="color:var(--accent);font-weight:700;font-size:.88rem" id="pick-count">0/0</span>
+  </div>
+  <div class="hcards" id="host-cards"></div>
+  <div class="pick-grid" id="pick-grid"></div>
+</div>
+
+<!-- ════════ REVEAL ════════ -->
+<div id="screen-reveal" class="page">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+    <div>
+      <div class="title" style="font-size:1.8rem">Reveal! 🔍</div>
+      <div style="color:var(--dim)" id="reveal-prompt"></div>
+    </div>
+    <button class="btn" id="btn-resolve">Show Winner →</button>
+  </div>
+  <div class="reveal-grid" id="reveal-grid"></div>
+</div>
+
+<!-- ════════ RESULT ════════ -->
+<div id="screen-result" class="page">
+  <div class="title" style="font-size:1.8rem">Round Result</div>
+  <div class="res-msg" id="res-msg"></div>
+  <div class="sec">Scoreboard</div>
+  <div class="sb" id="scoreboard"></div>
+  <button class="btn" id="btn-next">Next Topic →</button>
+</div>
+
+<!-- ════════ FINAL ════════ -->
+<div id="screen-final" class="page">
+  <div style="font-size:2.8rem">🏆</div>
+  <div class="champ" id="champ-name"></div>
+  <div style="color:var(--text);font-size:1.15rem">wins Carbon Clash!</div>
+  <div class="sb" id="final-sb" style="margin-top:12px;max-width:460px"></div>
+  <button class="btn" id="btn-again" style="margin-top:12px">Play Again</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+// MUSIC ENGINE
+// ══════════════════════════════════════════════════════════════════════════════
+const Music = (() => {
+  let audio    = null;
+  let current  = null;
+  let muted    = false;
+  let volume   = 0.6;       // 0..1
+  let urls     = {};        // slot -> url or null
+  let fadeTm   = null;
+
+  function _clearFade(){ if(fadeTm){ clearInterval(fadeTm); fadeTm=null; } }
+
+  function _setDot(on){
+    const d=document.getElementById("music-dot");
+    if(d){ d.classList.toggle("playing",on); }
+  }
+  function _setLabel(text){
+    const el=document.getElementById("now-playing");
+    if(el) el.textContent=text;
+  }
+
+  function play(slot, loop=true){
+    if(current===slot && audio && !audio.paused) return;
+    const url = urls[slot];
+    _clearFade();
+    if(audio){ audio.pause(); audio.src=""; }
+    current = slot;
+    if(!url){
+      _setDot(false);
+      _setLabel("No music — add " + slot + ".mp3 to assets/music/");
+      return;
+    }
+    audio = new Audio(url);
+    audio.loop   = loop;
+    audio.volume = muted ? 0 : volume;
+    audio.play().catch(()=>{});
+    _setDot(true);
+    const name = slot.charAt(0).toUpperCase()+slot.slice(1);
+    _setLabel("♪  " + name);
+  }
+
+  function fadeOut(duration=1200, then=null){
+    if(!audio||audio.paused){ if(then) then(); return; }
+    _clearFade();
+    const step  = 50;
+    const delta = (audio.volume / (duration / step));
+    fadeTm = setInterval(()=>{
+      if(!audio){ _clearFade(); if(then) then(); return; }
+      audio.volume = Math.max(0, audio.volume - delta);
+      if(audio.volume <= 0){
+        _clearFade();
+        audio.pause();
+        _setDot(false);
+        if(then) then();
+      }
+    }, step);
+  }
+
+  function crossfade(slot, loop=true){
+    fadeOut(800, ()=>play(slot, loop));
+  }
+
+  function setVolume(v){
+    volume = Math.max(0, Math.min(1, v));
+    if(audio && !muted) audio.volume = volume;
+  }
+
+  function toggleMute(){
+    muted = !muted;
+    if(audio) audio.volume = muted ? 0 : volume;
+    const btn=document.getElementById("btn-mute");
+    if(btn){ btn.textContent=muted?"🔊 Unmute":"🔇 Mute"; btn.classList.toggle("muted",muted); }
+  }
+
+  function init(musicUrls){
+    urls = musicUrls || {};
+    // Volume slider
+    const slider = document.getElementById("vol-slider");
+    slider.value = Math.round(volume * 100);
+    slider.addEventListener("input", ()=>setVolume(slider.value/100));
+    // Mute button
+    document.getElementById("btn-mute").addEventListener("click", toggleMute);
+  }
+
+  return { play, crossfade, fadeOut, setVolume, init };
+})();
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SOCKET + GAME
+// ══════════════════════════════════════════════════════════════════════════════
+const socket = io();
+let roomCode=null, totalRounds=13, timerIv=null;
+
+fetch("/api/create_room",{method:"POST"}).then(r=>r.json()).then(d=>{
+  roomCode = d.code;
+  Music.init(d.music);
+  Music.play("lobby");
+
+  document.getElementById("room-code").textContent = roomCode;
+  const url = `${location.origin}/join/${roomCode}`;
+  document.getElementById("join-url-txt").textContent = url;
+  new QRCode(document.getElementById("qr-wrap"),{
+    text:url, width:155, height:155,
+    colorDark:"#000000", colorLight:"#ffffff",
+    correctLevel: QRCode.CorrectLevel.M
+  });
+  socket.emit("host_join",{code:roomCode});
+});
+
+// ── Socket events ──────────────────────────────────────────────────────────────
+socket.on("room_state", st=>{
+  totalRounds = st.total_rounds || 13;
+  if(st.state==="lobby")   renderLobby(st);
+  if(st.state==="picking") renderPicking(st);
+  if(st.state==="final")   renderFinal(st);
+});
+
+socket.on("host_new_topic", data=>{
+  renderHostCards(data.cards);
+  // Crossfade into picking music when a new round starts
+  Music.crossfade("picking");
+});
+
+socket.on("reveal_picks", data=>{
+  showScreen("screen-reveal");
+  renderReveal(data);
+  Music.crossfade("reveal", false);   // reveal sting plays once
+  // After reveal sting (or ~4s), idle on result music while waiting for host
+  setTimeout(()=>{ if(Music._current!=="result") Music.crossfade("result"); }, 5000);
+});
+
+socket.on("round_result", data=>{
+  showScreen("screen-result");
+  renderResult(data);
+  Music.crossfade("result");
+});
+
+socket.on("error", d=>alert(d.msg));
+
+// ── Buttons ────────────────────────────────────────────────────────────────────
+document.getElementById("btn-start").onclick   = ()=>{ socket.emit("host_start",   {code:roomCode}); Music.crossfade("picking"); };
+document.getElementById("btn-reveal").onclick  = ()=>  socket.emit("host_reveal",  {code:roomCode});
+document.getElementById("btn-resolve").onclick = ()=>  socket.emit("host_resolve", {code:roomCode});
+document.getElementById("btn-next").onclick    = ()=>  socket.emit("host_next_round",{code:roomCode});
+document.getElementById("btn-again").onclick   = ()=>  location.reload();
+
+// ── Screen renderers ───────────────────────────────────────────────────────────
+function showScreen(id){
+  ["screen-lobby","screen-picking","screen-reveal","screen-result","screen-final"]
+    .forEach(s=>document.getElementById(s).style.display=(s===id)?"flex":"none");
+}
+
+function renderLobby(st){
+  showScreen("screen-lobby");
+  const el=document.getElementById("player-list");
+  el.innerHTML = st.scoreboard.length
+    ? st.scoreboard.map(p=>`<div class="pchip"><div class="pdot"></div>${esc(p.name)}</div>`).join("")
+    : "<span style='color:var(--dim);font-size:.82rem'>Waiting for players…</span>";
+  const ok = st.player_count >= 1;
+  document.getElementById("btn-start").disabled = !ok;
+  document.getElementById("start-hint").textContent =
+    ok ? `${st.player_count} player${st.player_count>1?"s":""} ready!`
+       : "Need at least 1 player to start";
+}
+
+function renderPicking(st){
+  showScreen("screen-picking");
+  document.getElementById("round-badge").textContent = `Round ${st.round_num} / ${totalRounds}`;
+  document.getElementById("pick-topic-name").textContent = st.topic?.name   || "";
+  document.getElementById("pick-prompt").textContent     = st.topic?.prompt || "";
+  document.getElementById("pick-count").textContent      = `${st.picks_count}/${st.player_count}`;
+
+  // Pips
+  const pips = document.getElementById("pips");
+  pips.innerHTML = "";
+  for(let i=0;i<st.player_count;i++){
+    const d=document.createElement("div");
+    d.className = "pip" + (i<st.picks_count?" done":"");
+    pips.appendChild(d);
+  }
+
+  // Player slot grid
+  document.getElementById("pick-grid").innerHTML = st.scoreboard.map(p=>{
+    const picked = st.picks_public && st.picks_public[p.sid];
+    return `<div class="pslot ${picked?"done":""}">
+      <div class="pn">${esc(p.name)}</div>
+      <div class="ps">${picked?"✅ Picked":"⏳ Thinking…"}</div>
+    </div>`;
+  }).join("");
+
+  startTimer(st.timer_end);
+}
+
+function renderHostCards(cards){
+  document.getElementById("host-cards").innerHTML = cards.map(c=>`
+    <div class="hcard" style="background:${c.color}">
+      ${c.img
+        ? `<img src="${c.img}" alt="${esc(c.desc)}" loading="lazy">`
+        : `<div class="hcard-ph">[ no image ]</div>`}
+      <div class="hcard-body">
+        <div class="hcard-cat">${esc(c.cat)} · #${c.id}</div>
+        <div class="hcard-desc">${esc(c.desc)}</div>
+        <div class="hcard-co2">CO₂e  ???  · lower = better</div>
+      </div>
+    </div>`).join("");
+}
+
+function renderReveal(data){
+  document.getElementById("reveal-prompt").textContent = data.topic?.prompt || "";
+  const minCo2 = Math.min(...data.revealed.filter(r=>r.card).map(r=>r.card.co2_g));
+  document.getElementById("reveal-grid").innerHTML = data.revealed.map(e=>{
+    if(!e.card) return `<div class="rcard nopick" style="background:var(--panel)">
+      <div class="rcard-body"><div class="rp">${esc(e.name)}</div><div class="rd">Did not pick</div><div class="rc">—</div></div></div>`;
+    const win = e.card.co2_g === minCo2;
+    return `<div class="rcard ${win?"winner":""}" style="background:${e.card.color}">
+      ${win ? '<div class="crown">👑</div>' : ""}
+      ${e.card.img
+        ? `<img src="${e.card.img}" alt="${esc(e.card.desc)}" loading="lazy">`
+        : `<div class="rcard-ph">[ no image ]</div>`}
+      <div class="rcard-body">
+        <div class="rp">${esc(e.name)}</div>
+        <div class="rd">${esc(e.card.desc)}</div>
+        <div class="rc">CO₂e ${esc(e.card.co2_str)}</div>
+        <div class="rl">lower = better</div>
+      </div></div>`;
+  }).join("");
+}
+
+function renderResult(data){
+  document.getElementById("res-msg").textContent = data.msg;
+  renderSB("scoreboard", data.scoreboard);
+  // Update next button label for last round
+  const remaining = totalRounds - (data.scoreboard[0]?.score ?? 0);
+}
+
+function renderFinal(st){
+  showScreen("screen-final");
+  stopTimer();
+  Music.crossfade("winner");
+  if(st.scoreboard.length)
+    document.getElementById("champ-name").textContent = st.scoreboard[0].name;
+  renderSB("final-sb", st.scoreboard);
+  startConfetti();
+}
+
+function renderSB(id, players){
+  const medals = ["🥇","🥈","🥉"];
+  document.getElementById(id).innerHTML = players.map(p=>{
+    const medal = p.rank<=3 ? medals[p.rank-1] : `#${p.rank}`;
+    return `<div class="sb-row">
+      <div class="sb-rank">${medal}</div>
+      <div class="sb-name">${esc(p.name)}</div>
+      <div class="sb-bar-w"><div class="sb-bar" style="width:${(p.score/totalRounds*100).toFixed(1)}%"></div></div>
+      <div class="sb-pts">${p.score} pt${p.score!==1?"s":""}</div>
+    </div>`;
+  }).join("");
+}
+
+// ── Timer ──────────────────────────────────────────────────────────────────────
+function startTimer(end){
+  stopTimer();
+  if(!end) return;
+  timerIv = setInterval(()=>{
+    const left = Math.max(0, end - Date.now()/1000);
+    const pct  = (left/60*100).toFixed(1);
+    document.getElementById("tbar").style.width      = pct + "%";
+    document.getElementById("tbar").style.background = left<10 ? "var(--red)" : "var(--accent)";
+    document.getElementById("timer-txt").textContent = Math.ceil(left) + "s";
+    if(left<=0) stopTimer();
+  }, 500);
+}
+function stopTimer(){ if(timerIv){ clearInterval(timerIv); timerIv=null; } }
+
+// ── Confetti ───────────────────────────────────────────────────────────────────
+function startConfetti(){
+  const cv = document.getElementById("confetti");
+  cv.width=innerWidth; cv.height=innerHeight;
+  const ctx = cv.getContext("2d");
+  const bits = Array.from({length:100},()=>({
+    x:Math.random()*innerWidth, y:Math.random()*-innerHeight,
+    r:Math.random()*5+3, vx:(Math.random()-.5)*2, vy:Math.random()*3+1.5,
+    col:["#50c864","#dcb43c","#50c8e0","#e050c8","#c8e050"][Math.floor(Math.random()*5)]
+  }));
+  (function loop(){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    bits.forEach(b=>{
+      ctx.fillStyle=b.col; ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.fill();
+      b.x+=b.vx; b.y+=b.vy;
+      if(b.y>cv.height){ b.y=-10; b.x=Math.random()*cv.width; }
+    });
+    requestAnimationFrame(loop);
+  })();
+}
+
+function esc(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+</script>
+</body>
+</html>

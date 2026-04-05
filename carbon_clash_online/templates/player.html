@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>Carbon Clash – Player</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<style>
+:root{--bg:#0f1e14;--panel:#1c3423;--border:#376646;--accent:#50c864;--acc2:#32a04b;
+      --text:#dcf0e1;--dim:#6e9678;--gold:#dcb43c;--red:#c83c3c;}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;overscroll-behavior:none}
+
+/* ── Join ── */
+#screen-join{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:28px 20px;gap:18px}
+.logo{font-size:2.3rem;font-weight:900;color:var(--accent)}
+.logo-sub{color:var(--dim);font-size:.9rem;text-align:center}
+.fg{display:flex;flex-direction:column;gap:5px;width:100%;max-width:310px}
+.fl{color:var(--dim);font-size:.75rem;letter-spacing:1px;text-transform:uppercase}
+input{background:var(--panel);border:2px solid var(--border);border-radius:12px;padding:13px 15px;color:var(--text);font-size:1.05rem;width:100%;outline:none}
+input:focus{border-color:var(--accent)}
+input.code-inp{letter-spacing:7px;font-weight:900;font-size:1.5rem;text-align:center;text-transform:uppercase}
+.btn{background:var(--acc2);color:#fff;border:none;border-radius:13px;padding:15px;font-size:1.05rem;font-weight:700;cursor:pointer;width:100%;max-width:310px;transition:background .12s,transform .1s}
+.btn:active{background:var(--accent);transform:scale(.97)}
+.btn:disabled{background:#2a4030;color:var(--dim)}
+.err{color:var(--red);font-size:.85rem;text-align:center;min-height:1.1em}
+
+/* ── Waiting ── */
+#screen-waiting{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:18px;padding:28px;text-align:center}
+.pname{font-size:2rem;font-weight:900;color:var(--accent)}
+.spinner{width:38px;height:38px;border:4px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Picking ── */
+#screen-picking{display:none;flex-direction:column;min-height:100vh}
+.ph{padding:14px 14px 8px;background:var(--panel)}
+.ph-round{color:var(--dim);font-size:.75rem;margin-bottom:3px}
+.ph-topic{font-size:1.2rem;font-weight:900;color:var(--accent)}
+.ph-prompt{font-size:.8rem;color:var(--dim);margin-top:2px;line-height:1.4}
+.ptimer{display:flex;align-items:center;gap:8px;padding:7px 14px}
+.ptbar-w{flex:1;height:7px;background:var(--border);border-radius:7px;overflow:hidden}
+.ptbar{height:100%;background:var(--accent);transition:width .5s linear}
+.ptnum{color:var(--dim);font-size:.8rem;min-width:30px;text-align:right}
+.card-scroll{flex:1;overflow-y:auto;padding:10px 10px 96px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+
+/* Card item */
+.card-item{border-radius:15px;padding:0;cursor:pointer;transition:transform .12s,box-shadow .12s;border:3px solid transparent;overflow:hidden}
+.card-item:active{transform:scale(.97)}
+.card-item.selected{border-color:#fff;box-shadow:0 0 18px rgba(255,255,255,.25)}
+.card-img{width:100%;height:130px;object-fit:cover;display:block}
+.card-img-ph{width:100%;height:80px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.25);font-size:.75rem}
+.card-body{padding:10px 12px 12px}
+.card-cat{font-size:.68rem;font-weight:700;letter-spacing:1px;color:rgba(255,255,255,.5);text-transform:uppercase;margin-bottom:4px}
+.card-desc{font-size:.95rem;font-weight:700;color:#fff;line-height:1.35;margin-bottom:8px}
+.card-co2{font-size:.78rem;color:rgba(255,255,255,.45)}
+.card-sel{float:right;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:.9rem;margin-left:8px;flex-shrink:0}
+.card-item.selected .card-sel{background:#fff}
+
+.confirm-bar{position:fixed;bottom:0;left:0;right:0;background:rgba(15,30,20,.96);backdrop-filter:blur(8px);padding:11px 14px;border-top:1px solid var(--border)}
+.confirm-bar .btn{max-width:100%}
+
+/* ── Submitted ── */
+#screen-submitted{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:14px;padding:28px;text-align:center}
+.sub-icon{font-size:3.2rem}
+.sub-card{border-radius:15px;overflow:hidden;width:100%;max-width:300px;text-align:center}
+.sub-card img{width:100%;height:150px;object-fit:cover;display:block}
+.sub-card-ph{width:100%;height:90px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.25);font-size:.75rem}
+.sub-card-body{padding:12px}
+.sub-label{font-size:.7rem;color:rgba(255,255,255,.45);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px}
+.sub-desc{font-size:1rem;font-weight:700;color:#fff}
+.sub-auto{font-size:.8rem;color:var(--gold);margin-top:6px}
+
+/* ── Reveal ── */
+#screen-reveal{display:none;flex-direction:column;align-items:center;min-height:100vh;gap:14px;padding:20px;text-align:center;overflow-y:auto}
+.rv-list{width:100%;max-width:400px;display:flex;flex-direction:column;gap:10px}
+.rv-card{border-radius:13px;overflow:hidden;text-align:center}
+.rv-card img{width:100%;height:110px;object-fit:cover;display:block}
+.rv-card-ph{width:100%;height:70px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.25);font-size:.75rem}
+.rv-body{padding:10px 14px}
+.rv-name{font-weight:700;font-size:.9rem;margin-bottom:3px}
+.rv-desc{color:rgba(255,255,255,.65);font-size:.8rem;margin-bottom:6px}
+.rv-co2{font-weight:900;font-size:1.05rem;color:#fff}
+.rv-card.winner{outline:3px solid var(--accent)}
+
+/* ── Result ── */
+#screen-result{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:14px;padding:20px;text-align:center}
+.rt{font-size:1.05rem;font-weight:700;color:var(--gold);max-width:320px;line-height:1.5}
+.sl{width:100%;max-width:340px;display:flex;flex-direction:column;gap:7px}
+.si{display:flex;align-items:center;gap:9px;background:var(--panel);border-radius:9px;padding:9px 13px}
+.sir{color:var(--dim);min-width:26px;font-size:.8rem}
+.sin{flex:1;font-weight:700;font-size:.9rem}
+.sip{color:var(--dim);font-size:.8rem}
+
+/* ── Final ── */
+#screen-final{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:12px;padding:28px;text-align:center}
+.fc{font-size:2.1rem;font-weight:900;color:var(--accent);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+</style>
+</head>
+<body>
+
+<!-- JOIN -->
+<div id="screen-join">
+  <div class="logo">🌿 Carbon Clash</div>
+  <div class="logo-sub">Enter the room code shown on screen</div>
+  <div class="fg"><div class="fl">Room Code</div>
+    <input class="code-inp" id="inp-code" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false"></div>
+  <div class="fg"><div class="fl">Your Name</div>
+    <input id="inp-name" maxlength="20" placeholder="e.g. Alex" autocomplete="off"></div>
+  <div class="err" id="join-err"></div>
+  <button class="btn" id="btn-join">Join Game</button>
+</div>
+
+<!-- WAITING -->
+<div id="screen-waiting">
+  <div class="pname" id="my-name-big"></div>
+  <div class="spinner"></div>
+  <div style="color:var(--dim)">Waiting for host to start…</div>
+  <div style="color:var(--dim);font-size:.8rem" id="wait-count"></div>
+</div>
+
+<!-- PICKING -->
+<div id="screen-picking">
+  <div class="ph">
+    <div class="ph-round"  id="ph-round">Round 1/13</div>
+    <div class="ph-topic"  id="ph-topic">Topic</div>
+    <div class="ph-prompt" id="ph-prompt"></div>
+  </div>
+  <div class="ptimer">
+    <div class="ptbar-w"><div class="ptbar" id="ptbar"></div></div>
+    <div class="ptnum"  id="ptnum">60</div>
+  </div>
+  <div class="card-scroll" id="card-scroll"></div>
+  <div class="confirm-bar">
+    <button class="btn" id="btn-confirm" disabled>Select a card first</button>
+  </div>
+</div>
+
+<!-- SUBMITTED -->
+<div id="screen-submitted">
+  <div class="sub-icon">✅</div>
+  <div style="font-size:1.3rem;font-weight:700">Pick locked in!</div>
+  <div class="sub-card" id="sub-card">
+    <div class="sub-card-body">
+      <div class="sub-label">Your card</div>
+      <div class="sub-desc" id="sub-desc"></div>
+    </div>
+  </div>
+  <div style="color:var(--dim);font-size:.85rem" id="sub-auto-msg"></div>
+  <div style="color:var(--dim);font-size:.85rem">Waiting for others…</div>
+  <div class="spinner"></div>
+</div>
+
+<!-- REVEAL -->
+<div id="screen-reveal">
+  <div style="font-size:1.8rem;font-weight:900;color:var(--accent)">Reveal! 🔍</div>
+  <div style="color:var(--dim);font-size:.85rem" id="rv-prompt"></div>
+  <div class="rv-list" id="rv-list"></div>
+</div>
+
+<!-- RESULT -->
+<div id="screen-result">
+  <div style="font-size:1.5rem;font-weight:900">Round Result</div>
+  <div class="rt" id="rt"></div>
+  <div style="color:var(--dim);font-size:.75rem;letter-spacing:1px;text-transform:uppercase">Scoreboard</div>
+  <div class="sl" id="sl"></div>
+  <div style="color:var(--dim);font-size:.8rem;margin-top:6px">⏳ Waiting for next round…</div>
+</div>
+
+<!-- FINAL -->
+<div id="screen-final">
+  <div style="font-size:2.8rem">🏆</div>
+  <div class="fc" id="fc"></div>
+  <div style="color:var(--text);font-size:1.05rem">wins Carbon Clash!</div>
+  <div class="sl" id="fsl" style="margin-top:10px"></div>
+</div>
+
+<script>
+const socket=io();
+let myName="",myCode="",myCardId=null,timerIv=null,isAuto=false;
+
+// pre-fill code from URL
+const pathCode=location.pathname.split("/").pop();
+if(pathCode&&/^[A-Za-z]{4}$/.test(pathCode))
+  document.getElementById("inp-code").value=pathCode.toUpperCase();
+
+document.getElementById("btn-join").onclick=doJoin;
+document.getElementById("inp-name").addEventListener("keydown",e=>{if(e.key==="Enter")doJoin();});
+document.getElementById("inp-code").addEventListener("input",e=>{
+  e.target.value=e.target.value.toUpperCase().replace(/[^A-Z]/g,"");
+});
+
+function doJoin(){
+  const code=document.getElementById("inp-code").value.trim().toUpperCase();
+  const name=document.getElementById("inp-name").value.trim();
+  if(code.length!==4){setErr("Enter a 4-letter code");return;}
+  if(!name){setErr("Enter your name");return;}
+  myName=name;myCode=code;setErr("");
+  socket.emit("player_join",{code,name});
+}
+
+socket.on("joined",d=>{
+  myCode=d.code;
+  showScreen("screen-waiting");
+  document.getElementById("my-name-big").textContent=d.name;
+});
+socket.on("error",d=>setErr(d.msg));
+
+socket.on("room_state",st=>{
+  if(st.state==="final") renderFinal(st);
+  if(st.state==="lobby")
+    document.getElementById("wait-count").textContent=
+      `${st.player_count} player${st.player_count!==1?"s":""} in lobby`;
+});
+
+socket.on("new_topic",data=>{
+  myCardId=null;isAuto=false;
+  showScreen("screen-picking");
+  document.getElementById("ph-round").textContent=`Round ${data.round_num} / ${data.total}`;
+  document.getElementById("ph-topic").textContent=data.topic.name;
+  document.getElementById("ph-prompt").textContent=data.topic.prompt;
+  renderCards(data.cards);
+  startTimer(data.timer_end);
+  const btn=document.getElementById("btn-confirm");
+  btn.disabled=true;btn.textContent="Select a card first";
+});
+
+socket.on("pick_confirmed",data=>{
+  myCardId=data.card_id;isAuto=!!data.auto;
+  stopTimer();
+  // build submitted card display
+  const sc=document.getElementById("sub-card");
+  // find card info from current DOM
+  const ci=document.querySelector(`.card-item[data-id='${data.card_id}']`);
+  const desc=ci?ci.querySelector(".card-desc").textContent:"";
+  const bg=ci?ci.style.background:"var(--panel)";
+  const imgSrc=ci?ci.querySelector("img")?.src||"":""
+  let imgHtml=imgSrc?`<img src="${imgSrc}" alt="" style="width:100%;height:150px;object-fit:cover;display:block">`
+    :`<div class="sub-card-ph">[ no image ]</div>`;
+  sc.style.background=bg;
+  sc.innerHTML=imgHtml+`<div class="sub-card-body"><div class="sub-label">Your card</div><div class="sub-desc">${esc(desc)}</div></div>`;
+  document.getElementById("sub-auto-msg").textContent=data.auto?"⚠️ Automatically assigned — time ran out!":"";
+  showScreen("screen-submitted");
+});
+
+socket.on("reveal_picks",data=>{
+  showScreen("screen-reveal");
+  document.getElementById("rv-prompt").textContent=data.topic?.prompt||"";
+  const minCo2=Math.min(...data.revealed.filter(r=>r.card).map(r=>r.card.co2_g));
+  document.getElementById("rv-list").innerHTML=data.revealed.map(e=>{
+    if(!e.card) return `<div class="rv-card" style="background:var(--panel)">
+      <div class="rv-body"><div class="rv-name">${esc(e.name)}</div><div class="rv-desc">No pick</div><div class="rv-co2">—</div></div></div>`;
+    const win=e.card.co2_g===minCo2;
+    const imgHtml=e.card.img?`<img src="${e.card.img}" alt="${esc(e.card.desc)}">`
+      :`<div class="rv-card-ph">[ no image ]</div>`;
+    return `<div class="rv-card ${win?"winner":""}" style="background:${e.card.color}">
+      ${imgHtml}
+      <div class="rv-body">
+        <div class="rv-name">${win?"👑 ":""}${esc(e.name)}</div>
+        <div class="rv-desc">${esc(e.card.desc)}</div>
+        <div class="rv-co2">CO₂e ${esc(e.card.co2_str)}</div>
+      </div></div>`;
+  }).join("");
+});
+
+socket.on("round_result",data=>{
+  showScreen("screen-result");
+  document.getElementById("rt").textContent=data.msg;
+  renderSL("sl",data.scoreboard);
+});
+
+function renderFinal(st){
+  showScreen("screen-final");
+  if(st.scoreboard.length) document.getElementById("fc").textContent=st.scoreboard[0].name;
+  renderSL("fsl",st.scoreboard);
+}
+
+// ── card picking ──────────────────────────────────────────────────────────────
+function renderCards(cards){
+  document.getElementById("card-scroll").innerHTML=cards.map(c=>`
+    <div class="card-item" data-id="${c.id}" style="background:${c.color}" onclick="selCard(this)">
+      ${c.img?`<img class="card-img" src="${c.img}" alt="${esc(c.desc)}" loading="lazy">`
+              :`<div class="card-img-ph">[ no image ]</div>`}
+      <div class="card-body">
+        <div style="display:flex;align-items:flex-start;gap:6px">
+          <div style="flex:1">
+            <div class="card-cat">${esc(c.cat)} · #${c.id}</div>
+            <div class="card-desc">${esc(c.desc)}</div>
+          </div>
+          <div class="card-sel">✓</div>
+        </div>
+        <div class="card-co2">CO₂e  ???  · lower = better</div>
+      </div>
+    </div>`).join("");
+}
+
+function selCard(el){
+  document.querySelectorAll(".card-item").forEach(c=>c.classList.remove("selected"));
+  el.classList.add("selected");
+  myCardId=el.dataset.id;
+  const btn=document.getElementById("btn-confirm");
+  btn.disabled=false;btn.textContent="Lock In Pick ✓";
+}
+
+document.getElementById("btn-confirm").onclick=()=>{
+  if(!myCardId) return;
+  socket.emit("player_pick",{code:myCode,card_id:myCardId});
+};
+
+// ── timer ─────────────────────────────────────────────────────────────────────
+function startTimer(end){
+  stopTimer();if(!end) return;
+  timerIv=setInterval(()=>{
+    const left=Math.max(0,end-Date.now()/1000);
+    const pct=(left/60*100).toFixed(1);
+    document.getElementById("ptbar").style.width=pct+"%";
+    document.getElementById("ptbar").style.background=left<10?"var(--red)":"var(--accent)";
+    document.getElementById("ptnum").textContent=Math.ceil(left);
+    if(left<=0){
+      stopTimer();
+      if(!myCardId){
+        document.getElementById("btn-confirm").textContent="⏳ Auto-assigning…";
+        document.getElementById("btn-confirm").disabled=true;
+      }
+    }
+  },500);
+}
+function stopTimer(){if(timerIv){clearInterval(timerIv);timerIv=null;}}
+
+// ── scoreboard list ───────────────────────────────────────────────────────────
+function renderSL(id,players){
+  const medals=["🥇","🥈","🥉"];
+  document.getElementById(id).innerHTML=players.map(p=>{
+    const medal=p.rank<=3?medals[p.rank-1]:`#${p.rank}`;
+    return `<div class="si">
+      <div class="sir">${medal}</div>
+      <div class="sin">${esc(p.name)}</div>
+      <div class="sip">${p.score} pt${p.score!==1?"s":""}</div>
+    </div>`;
+  }).join("");
+}
+
+function setErr(m){document.getElementById("join-err").textContent=m;}
+function showScreen(id){
+  ["screen-join","screen-waiting","screen-picking","screen-submitted","screen-reveal","screen-result","screen-final"]
+    .forEach(s=>document.getElementById(s).style.display=(s===id)?"flex":"none");
+}
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+</script>
+</body>
+</html>
