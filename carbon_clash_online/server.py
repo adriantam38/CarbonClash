@@ -377,7 +377,7 @@ if __name__ == "__main__":
         lip = _sock.gethostbyname(_sock.gethostname())
     except Exception:
         lip = "127.0.0.1"
-    print(f"\n🌿 Carbon Clash v3")
+    print(f"\n🌿 Carbon Clash")
     print(f"   Host  →  http://{lip}:5000")
     print(f"   Join  →  http://{lip}:5000/join")
     print(f"\n   Music files → assets/music/  (lobby / picking / reveal / result / winner)")
